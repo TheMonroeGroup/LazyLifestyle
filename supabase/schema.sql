@@ -225,3 +225,89 @@ grant insert on public.newsletter_subscribers, public.affiliate_clicks to anon, 
 grant select, delete on public.newsletter_subscribers to authenticated;
 grant select, insert, delete on public.thread_likes, public.reply_likes, public.post_bookmarks to authenticated;
 grant select, insert, update, delete on public.community_reports to authenticated;
+
+
+-- Restrict member updates to content-safe operations. Authors may create and
+-- delete their own content, while moderation flags and pinning stay admin-only.
+drop policy if exists "Authors edit own threads" on public.forum_threads;
+drop policy if exists "Authors edit own replies" on public.forum_replies;
+
+-- Keep denormalized like counts accurate for public feeds.
+create or replace function public.sync_thread_like_count()
+returns trigger language plpgsql security definer set search_path = public
+as $$
+declare target_id uuid;
+begin
+  if tg_op = 'DELETE' then target_id := old.thread_id; else target_id := new.thread_id; end if;
+  update public.forum_threads
+  set likes_count = (select count(*) from public.thread_likes where thread_id = target_id)
+  where id = target_id;
+  return coalesce(new, old);
+end;
+$$;
+create trigger thread_likes_sync_count
+after insert or delete on public.thread_likes
+for each row execute function public.sync_thread_like_count();
+
+create or replace function public.sync_reply_like_count()
+returns trigger language plpgsql security definer set search_path = public
+as $$
+declare target_id uuid;
+begin
+  if tg_op = 'DELETE' then target_id := old.reply_id; else target_id := new.reply_id; end if;
+  update public.forum_replies
+  set likes_count = (select count(*) from public.reply_likes where reply_id = target_id)
+  where id = target_id;
+  return coalesce(new, old);
+end;
+$$;
+create trigger reply_likes_sync_count
+after insert or delete on public.reply_likes
+for each row execute function public.sync_reply_like_count();
+
+-- Only log clicks against active affiliate products; do not expose the raw
+-- tracking table for arbitrary public inserts.
+create or replace function public.record_affiliate_click(p_product_id uuid, p_referrer text default null)
+returns text language plpgsql security definer set search_path = public
+as $$
+declare target_url text;
+begin
+  select affiliate_url into target_url
+  from public.products
+  where id = p_product_id and product_type = 'affiliate' and is_active = true;
+  if target_url is null or target_url !~* '^https://' then
+    raise exception 'Product unavailable';
+  end if;
+  insert into public.affiliate_clicks(product_id, user_id, referrer)
+  values (p_product_id, auth.uid(), left(p_referrer, 255));
+  update public.products set click_count = click_count + 1 where id = p_product_id;
+  return target_url;
+end;
+$$;
+revoke all on function public.record_affiliate_click(uuid, text) from public;
+grant execute on function public.record_affiliate_click(uuid, text) to anon, authenticated;
+revoke insert on public.affiliate_clicks from anon, authenticated;
+
+-- Public newsletter signup goes through a constrained RPC rather than direct
+-- table inserts. CAPTCHA/double opt-in are still required before production.
+create or replace function public.subscribe_newsletter(p_email text)
+returns text language plpgsql security definer set search_path = public
+as $$
+declare normalized_email text := lower(btrim(p_email));
+declare inserted_count integer;
+begin
+  if normalized_email is null or length(normalized_email) > 254
+     or normalized_email !~ '^[A-Z0-9.!#$%&''*+/=?^_`{|}~-]+@[A-Z0-9.-]+\.[A-Z]{2,}$' then
+    raise exception 'Please enter a valid email address';
+  end if;
+  insert into public.newsletter_subscribers(email)
+  values (normalized_email)
+  on conflict (email) do nothing;
+  get diagnostics inserted_count = row_count;
+  if inserted_count = 0 then return 'already_subscribed'; end if;
+  return 'subscribed';
+end;
+$$;
+revoke all on function public.subscribe_newsletter(text) from public;
+grant execute on function public.subscribe_newsletter(text) to anon, authenticated;
+revoke insert on public.newsletter_subscribers from anon, authenticated;
