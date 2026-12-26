@@ -242,9 +242,9 @@ begin
   update public.forum_threads
   set likes_count = (select count(*) from public.thread_likes where thread_id = target_id)
   where id = target_id;
-  return coalesce(new, old);
+  if tg_op = 'DELETE' then return old; else return new; end if;
 end;
-$$;
+$;
 create trigger thread_likes_sync_count
 after insert or delete on public.thread_likes
 for each row execute function public.sync_thread_like_count();
@@ -258,9 +258,9 @@ begin
   update public.forum_replies
   set likes_count = (select count(*) from public.reply_likes where reply_id = target_id)
   where id = target_id;
-  return coalesce(new, old);
+  if tg_op = 'DELETE' then return old; else return new; end if;
 end;
-$$;
+$;
 create trigger reply_likes_sync_count
 after insert or delete on public.reply_likes
 for each row execute function public.sync_reply_like_count();
