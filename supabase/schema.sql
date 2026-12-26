@@ -244,7 +244,7 @@ begin
   where id = target_id;
   if tg_op = 'DELETE' then return old; else return new; end if;
 end;
-$;
+$func$;
 create trigger thread_likes_sync_count
 after insert or delete on public.thread_likes
 for each row execute function public.sync_thread_like_count();
@@ -260,7 +260,7 @@ begin
   where id = target_id;
   if tg_op = 'DELETE' then return old; else return new; end if;
 end;
-$;
+$func$;
 create trigger reply_likes_sync_count
 after insert or delete on public.reply_likes
 for each row execute function public.sync_reply_like_count();
