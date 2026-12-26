@@ -1,0 +1,23 @@
+import Link from "next/link";
+import { createClient } from "@/utils/supabase/server";
+import { AdUnit } from "@/components/AdUnit";
+export const revalidate=60;
+export default async function Home() {
+ const supabase=await createClient();
+ const {data:featured}=await supabase.from("posts").select("id,title,slug,excerpt,category,author_name,cover_image,cover_image_alt,published_at").eq("status","published").eq("is_featured",true).order("published_at",{ascending:false}).limit(1).maybeSingle();
+ const {data:posts}=await supabase.from("posts").select("id,title,slug,excerpt,category,author_name,cover_image,cover_image_alt,published_at").eq("status","published").order("published_at",{ascending:false}).limit(12);
+ const categories=["life","relationships","fashion","entertainment","politics"];
+ return <div className="mx-auto max-w-7xl px-5">
+  <section className="grid min-h-[560px] items-center gap-10 py-16 md:grid-cols-[1.05fr_.95fr]">
+   <div><p className="mb-5 text-xs font-extrabold uppercase tracking-[.3em] text-pink-700">The art of doing you</p><h1 className="max-w-3xl font-display text-6xl font-bold leading-[1.02] md:text-8xl">A little <em className="text-sage">posh.</em><br/>A lot of <span className="text-chaos">chaos.</span></h1><p className="mt-7 max-w-lg text-lg leading-8 text-charcoal/75">For people who want the good life without taking themselves too seriously. Culture, relationships, style, and the shortcuts worth knowing.</p><div className="mt-8 flex flex-wrap gap-3"><Link href="/life" className="rounded-full bg-charcoal px-7 py-3 font-bold text-white">Explore the stories</Link><Link href="/community" className="rounded-full border border-charcoal px-7 py-3 font-bold">Find your people</Link></div></div>
+   <div className="relative flex min-h-[390px] items-end overflow-hidden rounded-[2rem] bg-sage p-8"><div className="absolute -right-10 -top-16 h-72 w-72 rounded-full border-[35px] border-cream/30"/><div className="relative max-w-md"><span className="rounded-full bg-chaos px-3 py-1 text-xs font-black uppercase">The latest issue</span><h2 className="mt-5 font-display text-5xl font-bold leading-tight">{featured?.title||"Living well is an art. Being ridiculous is a gift."}</h2><p className="mt-4 text-sm">{featured?.excerpt||"Meet your new favorite corner of the internet."}</p>{featured&&<Link className="mt-6 inline-block font-bold underline" href={`/posts/${featured.slug}`}>Read the story →</Link>}</div></div>
+  </section>
+  <div className="border-y border-charcoal/15 py-4 text-center text-xs font-extrabold uppercase tracking-[.25em]">Lazy at being posh · Lazy about being lazy · Never lazy about community</div>
+  <section className="py-14"><div className="mb-7 flex items-end justify-between"><div><p className="text-xs font-bold uppercase tracking-widest text-pink-700">Fresh from the lounge</p><h2 className="mt-2 font-display text-4xl font-bold">Latest stories</h2></div><Link href="/life" className="text-sm font-bold underline">All stories</Link></div>
+   <div className="grid gap-6 md:grid-cols-3">{(posts||[]).map(post=><article key={post.id} className="overflow-hidden rounded-2xl border border-charcoal/10 bg-white">{post.cover_image?<img src={post.cover_image} alt={post.cover_image_alt} className="aspect-[4/3] w-full object-cover"/>:<div className="aspect-[4/3] bg-champagne"/>}<div className="p-5"><p className="text-xs font-bold uppercase tracking-widest text-sage">{post.category} · {post.author_name}</p><h3 className="mt-3 font-display text-2xl font-bold"><Link href={`/posts/${post.slug}`}>{post.title}</Link></h3><p className="mt-2 text-sm text-charcoal/70">{post.excerpt}</p></div></article>)}</div>
+  </section>
+  <AdUnit slot="home-between-sections"/>
+  <section className="grid gap-4 py-12 sm:grid-cols-2 lg:grid-cols-5">{categories.map((c,i)=><Link key={c} href={`/${c}`} className="rounded-2xl border border-charcoal/10 bg-white p-6 transition hover:-translate-y-1 hover:border-chaos"><span className="text-xs font-bold text-pink-700">0{i+1}</span><h3 className="mt-6 font-display text-2xl font-bold capitalize">{c}</h3><span className="mt-3 inline-block text-sm underline">Explore →</span></Link>)}</section>
+  <section className="my-12 rounded-[2rem] bg-charcoal p-10 text-cream md:p-16"><p className="text-xs font-bold uppercase tracking-widest text-chaos">Your new favorite finds</p><h2 className="mt-3 max-w-2xl font-display text-5xl font-bold">Lazy Lifesavers: things that make life easier, prettier, or both.</h2><Link href="/store" className="mt-7 inline-block rounded-full bg-chaos px-6 py-3 font-bold text-charcoal">Shop the edit</Link></section>
+ </div>;
+}
