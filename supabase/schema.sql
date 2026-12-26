@@ -235,7 +235,7 @@ drop policy if exists "Authors edit own replies" on public.forum_replies;
 -- Keep denormalized like counts accurate for public feeds.
 create or replace function public.sync_thread_like_count()
 returns trigger language plpgsql security definer set search_path = public
-as $$
+as $func$
 declare target_id uuid;
 begin
   if tg_op = 'DELETE' then target_id := old.thread_id; else target_id := new.thread_id; end if;
@@ -251,7 +251,7 @@ for each row execute function public.sync_thread_like_count();
 
 create or replace function public.sync_reply_like_count()
 returns trigger language plpgsql security definer set search_path = public
-as $$
+as $func$
 declare target_id uuid;
 begin
   if tg_op = 'DELETE' then target_id := old.reply_id; else target_id := new.reply_id; end if;
@@ -269,7 +269,7 @@ for each row execute function public.sync_reply_like_count();
 -- tracking table for arbitrary public inserts.
 create or replace function public.record_affiliate_click(p_product_id uuid, p_referrer text default null)
 returns text language plpgsql security definer set search_path = public
-as $$
+as $func$
 declare target_url text;
 begin
   select affiliate_url into target_url
@@ -283,7 +283,7 @@ begin
   update public.products set click_count = click_count + 1 where id = p_product_id;
   return target_url;
 end;
-$$;
+$func$;
 revoke all on function public.record_affiliate_click(uuid, text) from public;
 grant execute on function public.record_affiliate_click(uuid, text) to anon, authenticated;
 revoke insert on public.affiliate_clicks from anon, authenticated;
@@ -292,7 +292,7 @@ revoke insert on public.affiliate_clicks from anon, authenticated;
 -- table inserts. CAPTCHA/double opt-in are still required before production.
 create or replace function public.subscribe_newsletter(p_email text)
 returns text language plpgsql security definer set search_path = public
-as $$
+as $func$
 declare normalized_email text := lower(btrim(p_email));
 declare inserted_count integer;
 begin
@@ -307,7 +307,7 @@ begin
   if inserted_count = 0 then return 'already_subscribed'; end if;
   return 'subscribed';
 end;
-$$;
+$func$;
 revoke all on function public.subscribe_newsletter(text) from public;
 grant execute on function public.subscribe_newsletter(text) to anon, authenticated;
 revoke insert on public.newsletter_subscribers from anon, authenticated;
